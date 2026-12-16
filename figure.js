@@ -699,7 +699,7 @@ const Figure = (() => {
 
   /* ---------- one frame ---------- */
   const q = new T.Quaternion(), q2 = new T.Quaternion(), e1 = new T.Euler();
-  function update(m, dt, { look = [0, 0], calm = false, still = false } = {}) {
+  function update(m, dt, { look = [0, 0], calm = false, still = false, alert = false } = {}) {
     m.clock = (m.clock ?? m.seed) + dt;
     const t = calm ? 1 : m.clock, s = m.spec;
     let p = rest();
@@ -711,7 +711,7 @@ const Figure = (() => {
     p.squash += breath * .012; p.arms.forEach(a => (a[1] += breath * .035)); p.nod += breath * .015;
     p.lean += Math.sin(t * .7) * .025; p.tilt += Math.sin(t * .9) * .035;
     if (!calm) {
-      m.awake = look[0] !== m.lastLook ? 0 : m.awake + dt; m.lastLook = look[0];
+      m.awake = alert || look[0] !== m.lastLook ? 0 : m.awake + dt; m.lastLook = look[0];
       if (!still && m.alive && !m.act && !m.state) {
         if (!m.sleeping && m.awake > 45) m.sleeping = true;
         else if (m.sleeping && m.awake < 1) play(m, 'startle');

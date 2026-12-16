@@ -62,7 +62,9 @@ function readLink(hash) {
 /* ---------- drawing figures ---------- */
 const specs = new Map(); // canvas key → spec
 const live = new Set();  // canvases that move
-let queue = [], pointer = null, pip = null;
+let queue = [], pointer = null;
+let pip = null; // the always-on-top window, while it is open
+const canPin = 'documentPictureInPicture' in window;
 
 function fig(spec, { alive = false, cls = '' } = {}) {
   const key = uid('f');
@@ -87,9 +89,10 @@ function animate(cv, spec) {
 }
 function lookAt(item) {
   let goal = [0, 0];
-  if (pointer && item.cv.ownerDocument === document) {
+  const spot = item.cv.ownerDocument === document ? pointer : pip?.pointer;
+  if (spot) {
     const r = item.cv.getBoundingClientRect();
-    goal = [clamp((pointer.x - r.left - r.width / 2) / 420, -1, 1), clamp((r.top + r.height * .45 - pointer.y) / 420, -1, 1)];
+    goal = [clamp((spot.x - r.left - r.width / 2) / 420, -1, 1), clamp((r.top + r.height * .45 - spot.y) / 420, -1, 1)];
   }
   item.look = item.look.map((v, i) => v + (goal[i] - v) * .12);
 }
@@ -119,7 +122,7 @@ function frame(ms) {
     }
     if (calm.matches && item.drawn) continue;
     if (!calm.matches) lookAt(item);
-    Figure.update(item.model, step / 1000, { look: item.look, calm: calm.matches });
+    Figure.update(item.model, step / 1000, { look: item.look, calm: calm.matches, alert: item.cv.ownerDocument !== document });
     Figure.draw(item.model, item.cv);
     item.drawn = true;
   }
@@ -236,16 +239,21 @@ function petEl(p) {
   const btn = $('button', el);
   btn.nudge = (v, h) => { p.corner = (v || p.corner[0]) + (h || p.corner[1]); placePets(); };
   draggable(btn, {
-    tap: () => { $('canvas', el).hop(); speak(p, Math.random() < .5 ? p.spec.say : pick(LINES)); },
+    tap: () => greet(p),
     drop: (x, y) => { p.corner = nearest(x, y, { top: 0, left: 0, width: innerWidth, height: innerHeight }); placePets(p); },
   });
   mount(el);
   return el;
 }
+const view = p => (pip && p.pin) || p.el; // where this hero can be seen right now
+function greet(p) {
+  $('canvas', view(p)).hop();
+  speak(p, Math.random() < .5 ? p.spec.say : pick(LINES));
+}
 function speak(p, text, ms = 3500) {
-  const b = $('.bubble', p.el);
+  const el = view(p), b = $('.bubble', el);
   b.textContent = text; b.hidden = false;
-  Figure.talk($('canvas', p.el).model, clamp(text.length * .055, .5, 3));
+  Figure.talk($('canvas', el).model, clamp(text.length * .055, .5, 3));
   clearTimeout(p.timer);
   p.timer = setTimeout(() => (b.hidden = true), ms);
 }
@@ -253,7 +261,10 @@ function placePets(dropped = null) {
   const before = state.pets.map(p => p.el && p !== dropped ? p.el.getBoundingClientRect() : null);
   const used = { tl: 0, tr: 0, bl: 0, br: 0 };
   for (const p of state.pets) {
-    if (!p.el) { Object.defineProperty(p, 'el', { value: petEl(p), enumerable: false }); Object.defineProperty(p, 'timer', { writable: true, enumerable: false }); $('#pets').append(p.el); }
+    if (!p.el) { // page-only details stay out of what gets saved
+      Object.defineProperties(p, { el: { value: petEl(p) }, pin: { writable: true }, timer: { writable: true } });
+      $('#pets').append(p.el);
+    }
     const size = Math.min(p.size, innerWidth * .45);
     p.el.dataset.corner = p.corner;
     p.el.style.setProperty('--size', size + 'px');
@@ -262,23 +273,72 @@ function placePets(dropped = null) {
   }
   state.pets.forEach((p, i) => before[i] && before[i].width === p.el.offsetWidth && travel(p.el, before[i]));
   $('#count').textContent = state.pets.length;
+  fillPin();
   save();
 }
 function addPet(spec, corner, size, line) {
-  if (state.pets.length >= MAX_PETS) { toast(`${MAX_PETS} heroes is a full house. Send one home first.`); return; }
+  if (state.pets.length >= MAX_PETS) { toast(`${MAX_PETS} heroes is a full house. Send one home first.`); return false; }
   const p = { id: uid('p'), spec: structuredClone(spec), corner, size };
   state.pets.push(p);
   placePets();
-  if (!calm.matches) Figure.play($('canvas', p.el).model, 'arrive');
+  if (!calm.matches) Figure.play($('canvas', view(p)).model, 'arrive');
   speak(p, line || spec.say, line ? 12000 : 4000);
+  return true;
 }
 function removePet(id) {
   const i = state.pets.findIndex(p => p.id === id);
   if (i < 0) return;
   state.pets[i].el.remove();
+  state.pets[i].pin?.remove();
   state.pets.splice(i, 1);
   placePets();
 }
+
+/* ---------- keep on top ----------
+   A page can't draw outside its own tab, but Chrome and Edge can give it one small
+   window that stays above every tab and app. The heroes move in there together. */
+async function pin() {
+  if (pip) { pip.close(); return; }
+  if (!state.pets.length) { toast('Put a hero on screen first, then keep it on top'); location.hash = 'heroes'; return; }
+  let win;
+  try { win = await documentPictureInPicture.requestWindow({ width: Math.min(230 * state.pets.length, 700), height: 250 }); }
+  catch { toast('Your browser didn’t allow the on-top window. Click Keep on top again.'); return; }
+  const doc = win.document;
+  doc.title = 'Ledge Legends';
+  $$('link[rel=stylesheet]').forEach(l => { const c = doc.createElement('link'); c.rel = 'stylesheet'; c.href = l.href; doc.head.append(c); });
+  doc.body.className = 'pinned';
+  doc.addEventListener('pointermove', e => (win.pointer = { x: e.clientX, y: e.clientY }));
+  doc.documentElement.addEventListener('pointerleave', () => (win.pointer = null));
+  pip = win;
+  win.addEventListener('pagehide', () => {
+    if (pip !== win) return;
+    pip = null;
+    state.pets.forEach(p => { p.pin?.remove(); p.pin = null; });
+    showPin(); startLoop();
+  });
+  if (dlg.open) dlg.close();
+  fillPin(); showPin();
+  startLoop(); // a hidden tab stops drawing, so the on-top window drives the frames
+  state.pets.forEach(p => !calm.matches && Figure.play($('canvas', p.pin).model, 'arrive'));
+}
+function fillPin() {
+  if (!pip) return;
+  for (const p of state.pets) if (!p.pin) {
+    const el = pip.document.createElement('div');
+    el.className = 'pin';
+    el.innerHTML = `<p class="bubble" hidden></p><button type="button" aria-label="${esc(p.spec.name)}. Press to say hi.">${fig(p.spec, { alive: true })}</button>`;
+    pip.document.body.append(el);
+    p.pin = el;
+    mount(el);
+    $('button', el).onclick = () => greet(p);
+  }
+  if (!state.pets.length) pip.close();
+}
+function showPin() {
+  $('#pets').hidden = !!pip;
+  $('#pin').textContent = pip ? 'Bring back here' : 'Keep on top';
+}
+$('#pin').hidden = !canPin;
 
 /* ---------- dialogs ---------- */
 const dlg = $('#dlg');
@@ -294,12 +354,13 @@ function placeDialog(spec, corner = 'br') {
   let size = 190;
   openDialog(`<form><h2>Pick a corner</h2>${stageHTML(spec, corner)}
     <label>Size<input type="range" min="${MIN}" max="${MAX}" value="${size}" id="size"></label>
-    <div class="row"><button class="btn hot">Put ${esc(spec.name)} on screen</button><button type="button" class="btn" data-act="close">Cancel</button></div></form>`);
+    <div class="row"><button class="btn hot">Put ${esc(spec.name)} on screen</button>${canPin && !pip ? '<button class="btn sun" value="pin">Keep on top of everything</button>' : ''}<button type="button" class="btn" data-act="close">Cancel</button></div>
+    ${canPin ? '<p class="hint">On screen stays inside this tab. Keep on top follows you to other tabs and apps.</p>' : ''}</form>`);
   const stage = $('.stage', dlg), zoom = () => stage.style.setProperty('--mini', size / 600);
   zoom();
   $('#size').oninput = e => { size = +e.target.value; zoom(); };
   wireStage(dlg, c => (corner = c));
-  $('form', dlg).onsubmit = e => { e.preventDefault(); dlg.close(); addPet(spec, corner, size); };
+  $('form', dlg).onsubmit = e => { e.preventDefault(); dlg.close(); if (addPet(spec, corner, size) && e.submitter?.value === 'pin') pin(); };
 }
 function sendDialog(spec) {
   openDialog(`<form><h2>Send ${esc(spec.name)}</h2><div class="center">${fig(spec, { alive: true })}</div>
@@ -318,16 +379,14 @@ function sendDialog(spec) {
   };
 }
 function manageDialog() {
-  const canFloat = 'documentPictureInPicture' in window;
   openDialog(`<h2>On screen</h2>${state.pets.map(p => `<div class="onscreen">${fig(p.spec)}
       <div><b>${esc(p.spec.name)}</b>
         <select data-pet="${p.id}" aria-label="Corner for ${esc(p.spec.name)}">${Object.entries(CORNERS).map(([k, l]) => `<option value="${k}" ${k === p.corner ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <input type="range" data-pet="${p.id}" min="${MIN}" max="${MAX}" value="${p.size}" aria-label="Size of ${esc(p.spec.name)}"></div>
-      <div class="stack"><button class="btn small" data-act="home" data-id="${p.id}">Send home</button>
-      ${canFloat ? `<button class="btn small" data-act="float" data-id="${p.id}">Pop out</button>` : ''}</div></div>`).join('')
+      <div class="stack"><button class="btn small" data-act="home" data-id="${p.id}">Send home</button></div></div>`).join('')
     || '<p>Nobody’s here yet. Pick a hero and give it a corner.</p>'}
-    ${canFloat && state.pets.length ? '<p class="hint">Pop out puts a hero in a small window that stays on top of your other apps. Keep this tab open.</p>' : ''}
-    <div class="row"><button class="btn" data-act="close">Done</button></div>`);
+    ${canPin && state.pets.length ? '<p class="hint">Keep on top moves your heroes into a small window that stays above every tab and app. Leave this tab open, or they go home.</p>' : ''}
+    <div class="row">${canPin && state.pets.length ? `<button class="btn sun" data-act="pin">${pip ? 'Bring back here' : 'Keep on top'}</button>` : ''}<button class="btn" data-act="close">Done</button></div>`);
 }
 dlg.addEventListener('input', e => {
   const p = state.pets.find(p => p.id === e.target.dataset.pet);
@@ -335,24 +394,6 @@ dlg.addEventListener('input', e => {
   if (e.target.type === 'range') p.size = +e.target.value; else p.corner = e.target.value;
   placePets();
 });
-
-async function floatPet(p) {
-  try {
-    const win = await documentPictureInPicture.requestWindow({ width: 240, height: 260 });
-    win.document.title = p.spec.name;
-    win.document.body.style.cssText = 'margin:0;height:100vh;display:grid;place-items:center;overflow:hidden;background:#ffd92e radial-gradient(#17122b22 1.5px,transparent 2px) 0 0/10px 10px';
-    const cv = win.document.createElement('canvas');
-    cv.style.cssText = 'width:min(100vw,100vh);height:min(100vw,100vh);cursor:pointer';
-    win.document.body.append(cv);
-    animate(cv, p.spec);
-    cv.onclick = () => cv.hop();
-    // A hidden tab stops drawing, so the floating window drives the frames while it is open.
-    pip = win;
-    startLoop();
-    win.addEventListener('pagehide', () => { if (pip === win) { pip = null; cv.remove(); startLoop(); } });
-    dlg.close();
-  } catch { toast('Your browser didn’t allow the pop-out window'); }
-}
 
 /* ---------- pages ---------- */
 const heroButtons = (s, extra = '') => `<div class="row">
@@ -457,7 +498,7 @@ const actions = {
   },
   filter: id => { filter = id; redraw(); $(`[data-act=filter][data-id="${id}"]`).focus(); },
   home: id => { removePet(id); manageDialog(); },
-  float: id => floatPet(state.pets.find(p => p.id === id)),
+  pin,
   tab: id => { tab = id; $$('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === id)); labOptions(); },
   part: (id, slot) => { draft[slot] = id; labPreview(slot === 'move'); labOptions(); $(`#options [data-slot="${slot}"][data-id="${id}"]`).focus(); },
   color: (id, slot) => { draft.colors[slot] = id; labPreview(); labOptions(); $(`#options [data-slot="${slot}"][data-id="${id}"]`).focus(); },

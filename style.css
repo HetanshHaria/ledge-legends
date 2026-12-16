@@ -22,6 +22,8 @@ nav { display: flex; flex: 1; align-self: stretch; }
 nav a { display: flex; align-items: center; padding: 0 16px; font: 700 1.3rem var(--head); white-space: nowrap; }
 nav a:hover { color: var(--sun); }
 nav a[aria-current] { background: var(--hot); color: var(--ink); }
+#pin { margin-right: -14px; }
+header .btn#pin { background: #fff; }
 header .btn { background: var(--sun); box-shadow: none; }
 
 main { max-width: 1320px; margin: auto; padding: 24px 24px 260px; }
@@ -117,6 +119,14 @@ input[type=range] { width: 100%; min-height: 34px; padding: 0; border: 0; accent
 .pet .bubble { position: absolute; bottom: 96%; box-shadow: 3px 3px 0 var(--ink); }
 .pet[data-corner^=t] .bubble { bottom: auto; top: 98%; }
 .pet[data-corner$=l] .bubble { left: 14px } .pet[data-corner$=r] .bubble { right: 14px }
+
+[hidden] { display: none !important; }
+
+/* the always-on-top window */
+.pinned { display: flex; height: 100vh; overflow: hidden; background: var(--dots), var(--sun); }
+.pin { position: relative; flex: 1; display: grid; place-items: end center; }
+.pin button { width: min(100%, 100vh); padding: 0; border: 0; background: none; cursor: pointer; }
+.pin .bubble { position: absolute; z-index: 1; top: 4px; left: 50%; translate: -50%; max-width: 96%; padding: 5px 11px; font-size: .9rem; }
 
 /* dialogs */
 dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 26px; border: 5px solid var(--ink); background: #fff; color: var(--ink); box-shadow: 10px 10px 0 var(--violet); }

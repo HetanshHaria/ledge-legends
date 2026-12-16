@@ -12,6 +12,10 @@ Plain HTML, CSS and JavaScript. No build step, no server, no accounts.
 
 To try it first, double-click `index.html`.
 
+## Keeping a hero in view
+
+A web page can only draw inside its own tab. **Keep on top** moves your heroes into a small window that stays above every tab and app. It works in Chrome and Edge on a computer, for as long as the Ledge Legends tab stays open.
+
 ## Files
 
 | File | What it holds |
