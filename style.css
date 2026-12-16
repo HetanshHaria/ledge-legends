@@ -123,8 +123,14 @@ input[type=range] { width: 100%; min-height: 34px; padding: 0; border: 0; accent
 [hidden] { display: none !important; }
 
 /* the always-on-top window */
-.pinned { display: flex; height: 100vh; overflow: hidden; background: var(--dots), var(--sun); }
-.pin { position: relative; flex: 1; display: grid; place-items: end center; }
+/* A small rooftop scene. The sky starts blue at the top so it runs on from the browser's own bar. */
+.pinned { --box: min(100vh, 100vw / var(--n, 1)); --sky: #3f9bff, #a9dcff 70%, #e6f7ff; --cloud: #fff; --wall: #ff8a5c; display: flex; height: 100vh; overflow: hidden; background: linear-gradient(var(--sky)); }
+.pinned.dusk { --sky: #4b4fc4, #d978b4 62%, #ffc58f; --cloud: #ffd3dd; --wall: #a8507e; }
+.pinned.night { --sky: #141a4d, #2c3a8c 70%, #5566c0; --cloud: #4655ab; --wall: #4a4391; }
+.pinned::before { content: ''; position: fixed; inset: 0; opacity: .8; background: var(--cloud); --c: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 28'%3E%3Cpath d='M12 28a10 10 0 0 1 0-20 14 14 0 0 1 26-2 11 11 0 0 1 12 22z'/%3E%3C/svg%3E"); mask: var(--c) 4% 34% / 58px 28px no-repeat, var(--c) 97% 9% / 46px 22px no-repeat, var(--c) 50% 16% / 34px 16px no-repeat; }
+.pinned::after { content: ''; position: fixed; inset: auto 0 0; height: calc(var(--box) * .115); border-top: 3px solid var(--ink); background:
+  linear-gradient(#ffffff59 5px, #0000 5px), repeating-linear-gradient(90deg, #17122b40 0 2px, #0000 2px 34px), var(--wall); }
+.pin { position: relative; z-index: 1; flex: 1; display: grid; place-items: end center; }
 .pin button { width: min(100%, 100vh); padding: 0; border: 0; background: none; cursor: pointer; }
 .pin .bubble { position: absolute; z-index: 1; top: 4px; left: 50%; translate: -50%; max-width: 96%; padding: 5px 11px; font-size: .9rem; }
 

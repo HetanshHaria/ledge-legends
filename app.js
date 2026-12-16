@@ -301,12 +301,13 @@ async function pin() {
   if (pip) { pip.close(); return; }
   if (!state.pets.length) { toast('Put a hero on screen first, then keep it on top'); location.hash = 'heroes'; return; }
   let win;
-  try { win = await documentPictureInPicture.requestWindow({ width: Math.min(230 * state.pets.length, 700), height: 250 }); }
+  try { win = await documentPictureInPicture.requestWindow({ width: Math.min(200 * state.pets.length, 700), height: 210, disallowReturnToOpener: true }); }
   catch { toast('Your browser didn’t allow the on-top window. Click Keep on top again.'); return; }
   const doc = win.document;
   doc.title = 'Ledge Legends';
   $$('link[rel=stylesheet]').forEach(l => { const c = doc.createElement('link'); c.rel = 'stylesheet'; c.href = l.href; doc.head.append(c); });
-  doc.body.className = 'pinned';
+  const hour = new Date().getHours();
+  doc.body.className = 'pinned ' + (hour < 6 || hour >= 19 ? 'night' : hour >= 17 ? 'dusk' : '');
   doc.addEventListener('pointermove', e => (win.pointer = { x: e.clientX, y: e.clientY }));
   doc.documentElement.addEventListener('pointerleave', () => (win.pointer = null));
   pip = win;
@@ -332,6 +333,7 @@ function fillPin() {
     mount(el);
     $('button', el).onclick = () => greet(p);
   }
+  pip.document.body.style.setProperty('--n', state.pets.length || 1);
   if (!state.pets.length) pip.close();
 }
 function showPin() {
