@@ -298,7 +298,7 @@ function removePet(id) {
    A page can't draw outside its own tab, but Chrome and Edge can give it one small
    window that stays above every tab and app. The heroes move in there together. */
 async function pin() {
-  if (pip) { pip.close(); return; }
+  if (pip) { pip.close(); if (dlg.open) dlg.close(); return; }
   if (!state.pets.length) { toast('Put a hero on screen first, then keep it on top'); location.hash = 'heroes'; return; }
   let win;
   try { win = await documentPictureInPicture.requestWindow({ width: Math.min(200 * state.pets.length, 700), height: 210, disallowReturnToOpener: true }); }
@@ -306,8 +306,7 @@ async function pin() {
   const doc = win.document;
   doc.title = 'Ledge Legends';
   $$('link[rel=stylesheet]').forEach(l => { const c = doc.createElement('link'); c.rel = 'stylesheet'; c.href = l.href; doc.head.append(c); });
-  const hour = new Date().getHours();
-  doc.body.className = 'pinned ' + (hour < 6 || hour >= 19 ? 'night' : hour >= 17 ? 'dusk' : '');
+  doc.body.className = 'pinned';
   doc.addEventListener('pointermove', e => (win.pointer = { x: e.clientX, y: e.clientY }));
   doc.documentElement.addEventListener('pointerleave', () => (win.pointer = null));
   pip = win;
@@ -331,9 +330,9 @@ function fillPin() {
     pip.document.body.append(el);
     p.pin = el;
     mount(el);
+    $('canvas', el).model.noShadow = true;
     $('button', el).onclick = () => greet(p);
   }
-  pip.document.body.style.setProperty('--n', state.pets.length || 1);
   if (!state.pets.length) pip.close();
 }
 function showPin() {

@@ -867,8 +867,9 @@ const Figure = (() => {
 
   function draw(m, canvas) {
     if (!gl) return;
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    const px = Math.max(64, Math.min(BUF, Math.round((canvas.clientWidth || 150) * dpr)));
+    const wide = canvas.clientWidth || 150;
+    const dpr = clamp(devicePixelRatio || 1, wide < 320 ? 1.5 : 1, 2); // small heroes are drawn larger, then shrunk, for smooth edges
+    const px = Math.max(64, Math.min(BUF, Math.round(wide * dpr)));
     if (canvas.width !== px) canvas.width = canvas.height = px;
     gl.setViewport(0, 0, px, px); gl.setScissor(0, 0, px, px);
     // Small drawings need a proportionally thicker line.
@@ -879,7 +880,7 @@ const Figure = (() => {
     c.save();
     if (m.shake) c.translate(Math.round(Math.sin(m.shake * 40) * m.shake * u * .06), Math.round(Math.cos(m.shake * 33) * m.shake * u * .06));
     const ground = px / 2 + MID * u, size = clamp(1 - (m.air || 0) * .35, .3, 1) * m.alpha;
-    c.fillStyle = '#17122b3d'; c.beginPath(); c.ellipse(px / 2 + (m.px || 0) * u, ground + .02 * u, .78 * u * size, .13 * u * size, 0, 0, 7); c.fill();
+    if (!m.noShadow) { c.fillStyle = '#17122b3d'; c.beginPath(); c.ellipse(px / 2 + (m.px || 0) * u, ground + .02 * u, .78 * u * size, .13 * u * size, 0, 0, 7); c.fill(); }
     if (m.alpha) c.drawImage(gl.domElement, 0, BUF - px, px, px, 0, 0, px, px);
     c.translate(px / 2, ground);
     m.fx.forEach(f => drawFx(c, f, u));
